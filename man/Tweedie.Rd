@@ -8,24 +8,17 @@
 \alias{rtweedie}
 \title{Tweedie distributions}
 \usage{
-dtweedie(y, xi = NULL, mu, phi, power = NULL, verbose = FALSE)
-
-ptweedie(q, xi = NULL, mu, phi, power = NULL, verbose = FALSE)
-
+dtweedie(y, xi = NULL, mu, phi, power = NULL, verbose = FALSE, log = FALSE)
+ptweedie(q, xi = NULL, mu, phi, power = NULL, lower.tail = TRUE, 
+  log.p = FALSE, verbose = FALSE)
 qtweedie(p, xi = NULL, mu, phi, power = NULL)
-
-rtweedie(n, xi = NULL, mu, phi, power = NULL)
-
-ptweedie(q, xi = NULL, mu, phi, power = NULL, verbose = FALSE)
-
-qtweedie(p, xi = NULL, mu, phi, power = NULL)
-
 rtweedie(n, xi = NULL, mu, phi, power = NULL)
 }
 \arguments{
 \item{y}{vector of quantiles.}
 
-\item{xi}{scalar; the value of \eqn{\xi}{xi} such that the variance is \eqn{\mbox{var}[Y]=\phi\mu^{\xi}}{var[Y] = phi * mu^xi}. A synonym for \code{power}.}
+\item{xi}{scalar; the value of \eqn{\xi}{xi} such that the variance is 
+\eqn{\mbox{var}[Y]=\phi\mu^{\xi}}{var[Y] = phi * mu^xi}. A synonym for \code{power}.}
 
 \item{mu}{vector of mean \eqn{\mu}{mu}.}
 
@@ -33,45 +26,77 @@ rtweedie(n, xi = NULL, mu, phi, power = NULL)
 
 \item{power}{scalar; a synonym for \eqn{\xi}{xi}, the Tweedie index parameter.}
 
-\item{verbose}{logical; if \code{TRUE}, some details of the algorithms used is shown. The default is \code{FALSE}.}
+\item{verbose}{logical; if \code{TRUE}, some details of the algorithms used is
+shown. The default is \code{FALSE}.}
+
+\item{log}{logical; if \code{TRUE}, \code{dtweedie()} returns the log of the density,
+computed without underflow (so it stays finite far into the tails, where the
+density itself underflows to zero). The default is \code{FALSE}.}
 
 \item{q}{vector of quantiles.}
 
 \item{p}{vector of probabilities.}
 
-\item{n}{number of observations.}
+\item{n}{number of observations. If \code{length(n) > 1}, the length is taken 
+to be the number required (as for \code{\link[stats]{rnorm}}).}
+
+\item{lower.tail}{logical; if \code{TRUE} (the default), computes the lower 
+tail \eqn{F(y)}; otherwise computes \eqn{S(y) = 1 - F(y)}.}
+
+\item{log.p}{logical; if \code{TRUE}, probabilities are returned as \eqn{\log(p)}.
+The default is \code{FALSE}.}
 }
 \value{
-\code{dtweedie} gives the density, \code{ptweedie} gives the distribution function, \code{qtweedie} gives the quantile function, 
+\code{dtweedie()} gives the density, \code{ptweedie()} gives the distribution function,
+\code{qtweedie()} gives the quantile function, 
 and \code{rtweedie} generates random deviates.
 
-The length of the result is determined by \code{n} for \code{rtweedie}, and by the length of \code{mu} for other functions.
+As for R's own functions for distributions (such as \code{\link[stats]{dnorm}}), 
+the result of \code{dtweedie()}, \code{ptweedie()} and \code{qtweedie()} has 
+the same length and form as the first input (\code{y}, \code{q} or \code{p}): 
+its attributes are kept, so (for example) a matrix gives a matrix, and a 
+named vector gives a named vector.
+(\code{mu} and \code{phi} must be scalars, or the same length as the first input.)
+\code{rtweedie()} returns a vector of length \code{n}, without attributes.
 }
 \description{
-Density, distribution function, quantile function and random generation for the the Tweedie family of distributions, with mean \code{mu}, dispersion parameter \code{phi} and variance power \code{power} (or \code{xi}, a synonym for \code{power}).
+Density, distribution function, quantile function and random 
+generation for the the Tweedie family of distributions, with mean \code{mu}, 
+dispersion parameter \code{phi} and variance power \code{power} (or \code{xi}, 
+a synonym for \code{power}).
 }
 \details{
-The Tweedie \acronym{edm}s belong to the class of exponential dispersion models (\acronym{edm}s), known for their role in generalized linear models (\acronym{glm}s). 
-The Tweedie distributions are the \acronym{edm}s with a variance of the form \eqn{\mbox{var}[Y] = \phi\mu^p}{var[Y] = phi*mu^p} where \eqn{p \ge 1}{p >= 1}.
+Tweedie \acronym{edm}s belong to the class of exponential dispersion models 
+(\acronym{edm}s), known for their role in generalized linear models (\acronym{glm}s). 
+The Tweedie distributions are the \acronym{edm}s with a variance of the form 
+\eqn{\mbox{var}[Y] = \phi\mu^p}{var[Y] = phi*mu^p} where \eqn{p \ge 1}{p >= 1}.
 \emph{This function only evaluates for \eqn{p \ge 1}{p >= 1}.}
 
-Special cases are the Poisson (\eqn{p = 1} with \eqn{\phi = 1}{phi = 1}), gamma (\eqn{p = 2}), and inverse Gaussian (\eqn{p = 3}) distributions.
+Special cases are the Poisson (\eqn{p = 1} with \eqn{\phi = 1}{phi = 1}), 
+gamma (\eqn{p = 2}), and inverse Gaussian (\eqn{p = 3}) distributions.
 Evaluation is difficult for \eqn{p}{p} outside of \eqn{p = 0, 1, 2, 3}{power = 0, 1, 2, 3}. 
-This function uses one of two primary methods, depending on the combination of parameters:
+For the density, \code{dtweedie()} uses one of three methods for each value, 
+depending on \eqn{p}{p} and \eqn{z = \phi y^{p - 2}}{z = phi * y^(p - 2)} 
+(the dispersion after rescaling \eqn{y}{y} to one):
 \enumerate{
-  \item Evaluation of an infinite series (\code{dtweedie_series}).
-  \item Interpolation from stored values computed via a Fourier inversion technique (\code{dtweedie_inversion}).
+  \item the saddlepoint approximation with its asymptotic correction, 
+        where \eqn{z}{z} is small enough for its estimated relative error to be below \eqn{10^{-13}}{1e-13};
+  \item otherwise, the series (\code{dtweedie_series}) for \eqn{1 < p < 2}{1 < power < 2}, and 
+        for \eqn{p > 2}{power > 2} where its estimated relative error is below \eqn{10^{-12}}{1e-12};
+  \item otherwise, the Fourier inversion (\code{dtweedie_inversion}).
 }
-This function employs a two-dimensional interpolation procedure to compute
-the density for some parts of the parameter space from previously computed
-values (interpolation) and uses the series solution for others.
+Against high-precision reference values, the relative error of the density is 
+below about \eqn{4 \times 10^{-13}}{4e-13}.
+(Before version 3.2.0, \code{dtweedie()} also interpolated from stored values 
+of the Fourier inversion, which was less accurate.)
 
-When \eqn{1<p<2}{1 < power < 2}, the density function include a positive probably for \eqn{Y = 0}.
+When \eqn{1<p<2}{1 < power < 2}, the density function include a positive 
+probability for \eqn{Y = 0}.
 }
 \section{Note}{
 
-\code{dtweedie} and \code{ptweedie} are the only functions generally to be called by users. 
-Consequently, all checks on the function inputs are performed in these functions.
+\code{dtweedie()} and \code{ptweedie()} are the only functions generally to be called by users. 
+Consequently, all checks on the function inputs are only performed in these functions.
 }
 
 \examples{
@@ -90,6 +115,10 @@ ptweedie(y, power = power, mu = mu, phi = phi)
 
 }
 \references{
+Dunn, Peter K and Smyth, Gordon K (Submitted).
+Evaluation of the Tweedie exponential dispersion model distribution function.
+Submitted.
+
 Dunn, P. K. and Smyth, G. K. (2008).
 Evaluation of Tweedie exponential dispersion model densities by Fourier inversion.
 \emph{Statistics and Computing}, 
@@ -107,6 +136,7 @@ Jorgensen, B. (1997).
 Chapman and Hall, London.
 }
 \seealso{
-\code{\link{dtweedie_series}}, \code{\link{dtweedie_inversion}}, \code{\link{ptweedie_series}}, \code{\link{ptweedie_inversion}}, \code{\link{dtweedie_saddle}}, \code{\link{tweedie_lambda}}
+\code{\link{dtweedie_series}}, \code{\link{dtweedie_inversion}}, 
+\code{\link{ptweedie_series}}, \code{\link{ptweedie_inversion}}, \code{\link{dtweedie_saddle}}, \code{\link{tweedie_lambda}}
 }
 \keyword{distribution}

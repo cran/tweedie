@@ -17,7 +17,7 @@ distributions.
 Apart from special cases (the normal, Poisson, gamma, inverse Gaussian
 distributions), Tweedie distributions do not have closed-form density
 functions or distribution functions. This package uses fast numerical
-algorithms (infinite oscillation integrals; infinite series) to evaluate
+algorithms (infinite oscillating integrals; infinite series) to evaluate
 the Tweedie density functions and distribution functions.
 
 ## Installation
@@ -28,7 +28,70 @@ You can install the development version of **tweedie** from
 ``` r
 # install.packages("pak")
 pak::pak("PeterKDunn/tweedie")
+#> ℹ Loading metadata database
+#> ✔ Loading metadata database ... done
+#> 
+#> 
+#> → Package library at '/tmp/RtmpXD4av3/temp_libpath17e217b4a6586'.
+#> → Will install 4 packages.
+#> → Will update 1 package.
+#> → Will download 4 CRAN packages (1.63 MB).
+#> → Will download 1 package with unknown size.
+#> + cli               3.6.6 [bld][cmp][dl] (644.13 kB)
+#> + lifecycle         1.0.5 [bld][dl] (107.14 kB)
+#> + rlang             1.3.0 [bld][cmp][dl] (784.08 kB)
+#> + statmod           1.5.2 [bld][cmp][dl] (93.23 kB)
+#> + tweedie   3.2.0 → 3.2.0 [bld][cmp][dl] (GitHub: 944a2b1)
+#> ℹ Getting 4 pkgs (1.63 MB) and 1 pkg with unknown size
+#> ✔ Got lifecycle 1.0.5 (source) (107.14 kB)
+#> ✔ Got rlang 1.3.0 (source) (784.08 kB)
+#> ✔ Got statmod 1.5.2 (source) (93.23 kB)
+#> ✔ Got tweedie 3.2.0 (source) (358.74 kB)
+#> ✔ Got cli 3.6.6 (source) (644.13 kB)
+#> ℹ Building cli 3.6.6
+#> ℹ Building rlang 1.3.0
+#> ℹ Building statmod 1.5.2
+#> ✔ Built statmod 1.5.2 (1.9s)
+#> ✔ Installed statmod 1.5.2  (20ms)
+#> ✔ Built cli 3.6.6 (6.7s)
+#> ✔ Installed cli 3.6.6  (1s)
+#> ✔ Built rlang 1.3.0 (7.9s)
+#> ✔ Installed rlang 1.3.0  (32ms)
+#> ℹ Building lifecycle 1.0.5
+#> ✔ Built lifecycle 1.0.5 (904ms)
+#> ✔ Installed lifecycle 1.0.5  (1s)
+#> ℹ Packaging tweedie 3.2.0
+#> ✔ Packaged tweedie 3.2.0 (493ms)
+#> ℹ Building tweedie 3.2.0
+#> ✔ Built tweedie 3.2.0 (3.6s)
+#> ✔ Installed tweedie 3.2.0 (github::PeterKDunn/tweedie@944a2b1) (1s)
+#> ✔ 1 pkg + 4 deps: upd 1, added 4, dld 5 (NA B) [19.6s]
 ```
+
+To also build and install the vignette (this takes a little longer, and
+installs **knitr** and **rmarkdown** if needed):
+
+``` r
+options(pkg.build_vignettes = TRUE)
+pak::pak("PeterKDunn/tweedie", dependencies = TRUE)
+#> 
+#> → Package library at '/tmp/RtmpXD4av3/temp_libpath17e217b4a6586'.
+#> ℹ No downloads are needed
+#> ✔ 1 pkg + 4 deps: kept 5 [972ms]
+vignette("tweedie", package = "tweedie")
+#> Warning: vignette 'tweedie' not found
+```
+
+Alternatively, using **remotes**:
+
+``` r
+remotes::install_github("PeterKDunn/tweedie", build_vignettes = TRUE, dependencies = TRUE)
+#> Using GitHub PAT from the git credential store.
+#> Skipping install of 'tweedie' from a github remote, the SHA1 (944a2b16) has not changed since last install.
+#>   Use `force = TRUE` to force installation
+```
+
+`install.packages("tweedie")` includes the vignette automatically.
 
 ## Tweedie distributions
 

@@ -1,5 +1,5 @@
 
-SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstatus, relerr, Int_Regions)
+SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, tail, funvalue, exitstatus, relerr, Int_Regions)
   ! Calls FORTRAN to compute the integral; set up common parameters
   USE tweedie_params_mod
   USE ISO_C_BINDING, ONLY: C_INT, C_DOUBLE
@@ -7,7 +7,7 @@ SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstat
 
   IMPLICIT NONE
 
-  INTEGER(C_INT), INTENT(IN)        :: N, verbose, pdf
+  INTEGER(C_INT), INTENT(IN)        :: N, verbose, pdf, tail
   REAL(KIND=C_DOUBLE), INTENT(IN)   :: p
   REAL(KIND=C_DOUBLE), INTENT(IN)   :: phi(N), y(N), mu(N)
   REAL(KIND=C_DOUBLE), INTENT(OUT)  :: funvalue(N)
@@ -15,8 +15,8 @@ SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstat
   REAL(KIND=C_DOUBLE), INTENT(OUT)  :: relerr(N)
   INTEGER(C_INT), INTENT(OUT)       :: Int_Regions(N)
   
-  INTEGER(C_INT)        :: i, Int_RegionsTMP, istat
-  REAL(KIND=C_DOUBLE)   :: funvalueTMP
+  INTEGER(C_INT)                    :: i, Int_RegionsTMP, istat
+  REAL(KIND=C_DOUBLE)               :: funvalueTMP
 
   INTERFACE
   
@@ -38,13 +38,13 @@ SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstat
 
 
   ! Initialization
-  exitstatus = 0_C_INT
-  relerr = 0.0_C_DOUBLE
-  funvalueTMP = 0.0_C_DOUBLE
-  funvalue = 0.0_C_DOUBLE
-  Int_Regions = 0_C_INT
-  Int_RegionsTMP = 0_C_INT
-  istat = 0_C_INT
+  exitstatus      = 0_C_INT
+  relerr          = 0.0_C_DOUBLE
+  funvalueTMP     = 0.0_C_DOUBLE
+  funvalue        = 0.0_C_DOUBLE
+  Int_Regions     = 0_C_INT
+  Int_RegionsTMP  = 0_C_INT
+  istat           = 0_C_INT
   
   IF (.NOT. ALLOCATED(Cy)) THEN
       ALLOCATE(Cy(N), Cmu(N), Cphi(N), STAT=istat)
@@ -61,17 +61,19 @@ SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstat
       END IF
   END IF
   
-  Cp = p
-  Cy = y
-  Cmu = mu
-  Cphi = phi
-  CN = N
+  Cp    = p
+  Cy    = y
+  Cmu   = mu
+  Cphi  = phi
+  CN    = N
 
   IF (pdf .EQ. 0) THEN 
     Cpdf = .FALSE.        ! Computing the CDF
   ELSE
     Cpdf = .TRUE.         ! Computing the PDF
   END IF
+  
+  Ctail = (tail .EQ. 1_C_INT)   ! 0 = lower tail; 1 = upper tail
   
   IF (verbose .EQ. 1) THEN
     Cverbose = .TRUE.     ! Verbose feedback
@@ -88,8 +90,9 @@ SUBROUTINE twcomputation_loop(N, p, phi, y, mu, verbose, pdf, funvalue, exitstat
   ! Loop over N values
   DO i = 1, N
     CALL TweedieIntegration(i, funvalueTMP, exitstatus(i), relerr(i), Int_RegionsTMP)
-    funvalue(i) = funvalueTMP
-    Int_Regions(i) = Int_RegionsTMP
+    
+    funvalue(i)     = funvalueTMP
+    Int_Regions(i)  = Int_RegionsTMP
 
   END DO
 

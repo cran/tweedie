@@ -19,7 +19,11 @@ dtweedie.inversion(y, power, mu, phi, method = 3, verbose, details)
 
 \item{power}{scalar; the power parameter \eqn{p}{power}.}
 
-\item{method}{the method to use; one of \code{1}, \code{2}, or \code{3} (the default).}
+\item{method}{the method to use; one of \code{1}, \code{2}, or \code{3} (the default), 
+or \code{NULL} to choose, for each value, the method with the smallest multiplier 
+(Dunn and Smyth, 2008). Method 3 (rescaling \code{y} to one) keeps the relative 
+accuracy in the tails, where Methods 1 and 2 can lose it entirely. 
+(Before version 3.2.0, this argument was ignored, and the method was always chosen as for \code{NULL}.)}
 
 \item{verbose}{logical; if \code{TRUE}, display some internal computation details. The default is \code{FALSE}.}
 
@@ -28,7 +32,7 @@ dtweedie.inversion(y, power, mu, phi, method = 3, verbose, details)
 \item{IGexact}{logical; if \code{TRUE} (the default), evaluate the inverse Gaussian distribution using the 'exact' values, otherwise uses inversion.}
 }
 \value{
-A numeric vector of densities if \code{details=FALSE}; if \code{details = TRUE}, a list containing \code{denisty} (a vector of the values of the density), \code{regions} (a vector of the number of integration regions used),\code{method} (a vector giving the evaluation method used; see the Note below on the three methods), and \code{exitstatus} (a vector, where a \code{1} for any value means a computational problem or target relative accuracy not reached, for the corresponding observation).
+A numeric vector of densities if \code{details=FALSE}; if \code{details = TRUE}, a list containing \code{density} (a vector of the values of the density), \code{logdensity} (its logarithm, computed without underflow), \code{regions} (a vector of the number of integration regions used),\code{method} (a vector giving the evaluation method used; see the Note below on the three methods), and \code{exitstatus} (a vector, where a \code{1} for any value means a computational problem or target relative accuracy not reached, for the corresponding observation).
 }
 \description{
 Evaluates the probability density function (\acronym{pdf}) for Tweedie distributions using Fourier inversion, 
@@ -36,8 +40,9 @@ for given values of the dependent variable \code{y}, the mean \code{mu}, dispers
 \emph{Not usually called by general users}, but can be used in the case of evaluation problems.
 }
 \note{
-The 'exact' values for the inverse Gaussian distribution are not really exact, but evaluated using inverse normal distributions,
-for which very good numerical approximation are available in R.
+The 'exact' values for the inverse Gaussian distribution are not really exact, 
+but evaluated using statmod::[pdpqr]invgauss, all of which are very accurate
+(Giner & Smyth, 2016).
 For special cases of \eqn{p} (i.e., \eqn{p = 0, 1, 2, 3}), where no inversion is needed, \code{regions} and \code{method} are set to \code{NA} for all values of \code{y}.
 For special cases of \code{y} for other values of \eqn{p} (i.e., \eqn{P(Y = 0)}), \code{regions} and \code{method} are set to \code{NA}.
 
@@ -56,6 +61,12 @@ Evaluation of Tweedie exponential dispersion model densities by Fourier inversio
 \emph{Statistics and Computing}, 
 \bold{18}, 73--86.
 \doi{10.1007/s11222-007-9039-6}
+
+Giner G., Smyth G. K. (2016). 
+statmod: probability calculations for the inverse Gaussian distribution. 
+\emph{The R Journal},
+\bold{8}(1), 339--351. 
+\doi{doi:10.32614/RJ-2016-024}
 
 Dunn, P. K. and Smyth, G. K. (2008).
 Evaluation of Tweedie exponential dispersion model densities by Fourier inversion.

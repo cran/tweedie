@@ -20,16 +20,16 @@ CONTAINS
     REAL(KIND=C_DOUBLE), INTENT(OUT)    :: Imk
     LOGICAL(C_BOOL), INTENT(OUT)        :: errorHere
     
-    REAL(KIND=C_DOUBLE)   :: tanArg, omega, front, alpha
+    REAL(KIND=C_DOUBLE)                 :: tanArg, omega, front, alpha, zRe, zIm
 
   
     ! Initialisation
     errorHere = .FALSE.
-    Imk = 0.0_C_DOUBLE
+    Imk       = 0.0_C_DOUBLE
     
-    front = current_mu ** (2.0_C_DOUBLE - Cp) / ( current_phi * (2.0_C_DOUBLE - Cp))
+    front  = current_mu ** (2.0_C_DOUBLE - Cp) / ( current_phi * (2.0_C_DOUBLE - Cp))
     tanArg = (1.0_C_DOUBLE - Cp) * t * current_phi  / (current_mu ** (1.0_C_DOUBLE - Cp) )
-    omega = DATAN( tanArg )
+    omega  = DATAN( tanArg )
   
     IF ((omega .GT. 0.0_C_DOUBLE ) .OR.    &    
         (omega .LT. (-PI/2.0_C_DOUBLE)) ) THEN
@@ -39,8 +39,10 @@ CONTAINS
     END IF
     alpha = (2.0_C_DOUBLE - Cp)/(1.0_C_DOUBLE - Cp)
   
-    Imk = front *   &
-          DSIN(omega * alpha)/(DCOS(omega) ** alpha) - t * current_y
+    ! Im k(t) = front * Im[(1 + i tanArg)^alpha] - t y
+    ! (= front * sin(alpha omega)/cos(omega)^alpha - t y, computed stably: see zPow)
+    CALL zPow(tanArg, alpha, zRe, zIm)
+    Imk = front * zIm - t * current_y
   
     RETURN
   
@@ -62,14 +64,15 @@ CONTAINS
   
     
     ! Initialise
-    f = 0.0_C_DOUBLE
-    df = 0.0_C_DOUBLE
+    f         =  0.0_C_DOUBLE
+    df        = 0.0_C_DOUBLE
     errorHere = .FALSE.
     
     CALL evaluateImk(t, Imk_val, errorHere)
     IF (errorHere) THEN
       IF (Cverbose) CALL DBLEPR("ERROR: error evaluating evaluate Im k(t) =", -1, t, 1)
       error = .TRUE.
+      
       RETURN
     END IF
   
@@ -82,6 +85,7 @@ CONTAINS
     ELSE
       f = Imk_val - REAL(m, KIND=C_DOUBLE) * PI
     END IF
+    
     CALL evaluateImkd(t, df, errorHere)
     IF (errorHere) THEN
       error = .TRUE.
@@ -101,15 +105,17 @@ CONTAINS
     REAL(KIND=C_DOUBLE), INTENT(IN)   :: t
     REAL(KIND=C_DOUBLE), INTENT(OUT)  :: Imkd  ! The result of the calculation
     LOGICAL(C_BOOL), INTENT(OUT)      :: errorHere
-    REAL(KIND=C_DOUBLE) :: omega, pindex
+    
+    REAL(KIND=C_DOUBLE)               :: omega, pindex, tanArg, zRe, zIm
 
   
     ! Initlaise
-    Imkd = 0.0_C_DOUBLE
+    Imkd      = 0.0_C_DOUBLE
     errorHere = .FALSE.
     
     pindex = 1.0_C_DOUBLE / (1.0_C_DOUBLE - Cp)
-    omega = DATAN( ( (1.0_C_DOUBLE - Cp) * t * current_phi) / (current_mu ** (1.0_C_DOUBLE - Cp) ) )
+    tanArg = ( (1.0_C_DOUBLE - Cp) * t * current_phi) / (current_mu ** (1.0_C_DOUBLE - Cp) )
+    omega  = DATAN( tanArg )
 
     IF ((omega .GT. 0.0_C_DOUBLE ) .OR.    &    
         (omega .LT. (-PI/2.0_C_DOUBLE)) ) THEN
@@ -119,7 +125,9 @@ CONTAINS
       RETURN
     END IF
     
-    Imkd = current_mu * (DCOS(omega * pindex) / (DCOS(omega) ** pindex)) - current_y
+    ! Im k'(t) = mu * Re[(1 + i tanArg)^pindex] - y   (stably: see zPow)
+    CALL zPow(tanArg, pindex, zRe, zIm)
+    Imkd = current_mu * zRe - current_y
   
   END SUBROUTINE evaluateImkd
 
@@ -136,16 +144,17 @@ CONTAINS
     REAL(KIND=C_DOUBLE), INTENT(OUT)  :: Imkdd
     LOGICAL(C_BOOL), INTENT(INOUT)    :: errorHere
     
-    REAL(KIND=C_DOUBLE)    :: front, omega, pindex
+    REAL(KIND=C_DOUBLE)               :: front, omega, pindex, tanArg, zRe, zIm
 
     
     ! Initialise
-    Imkdd = 0.0_C_DOUBLE
+    Imkdd     = 0.0_C_DOUBLE
     errorHere = .FALSE.
     
     pindex = Cp / (1.0_C_DOUBLE - Cp)
-    front = -current_phi * current_mu ** (Cp/(1.0_C_DOUBLE - Cp))
-    omega = DATAN( ( (1.0_C_DOUBLE - Cp) * t * current_phi) / (current_mu ** (1.0_C_DOUBLE - Cp) ) )
+    front  = -current_phi * current_mu ** (Cp/(1.0_C_DOUBLE - Cp))
+    tanArg = ( (1.0_C_DOUBLE - Cp) * t * current_phi) / (current_mu ** (1.0_C_DOUBLE - Cp) )
+    omega  = DATAN( tanArg )
     
     IF ((omega .GT. 0.0_C_DOUBLE ) .OR.    &    
         (omega .LT. (-PI/2.0_C_DOUBLE)) ) THEN
@@ -155,8 +164,9 @@ CONTAINS
     END IF
 
   
-    Imkdd = front * (DSIN(omega * pindex) / (DCOS(omega) ** pindex) )
-
+    ! Im k''(t) = front * Im[(1 + i tanArg)^pindex]   (stably: see zPow)
+    CALL zPow(tanArg, pindex, zRe, zIm)
+    Imkdd = front * zIm
 
   END SUBROUTINE evaluateImkdd
   
@@ -173,11 +183,11 @@ CONTAINS
     REAL(KIND=C_DOUBLE), INTENT(OUT)    :: f, df
     LOGICAL(C_BOOL), INTENT(INOUT)      :: error
   
-    REAL(KIND=C_DOUBLE)   :: Imkd, Imkdd
-    LOGICAL(C_BOOL)       :: errorHere
+    REAL(KIND=C_DOUBLE)                 :: Imkd, Imkdd
+    LOGICAL(C_BOOL)                     :: errorHere
   
     ! Initialise
-    f = 0.0_C_DOUBLE
+    f  = 0.0_C_DOUBLE
     df = 0.0_C_DOUBLE
     
     CALL evaluateImkd( t, Imkd, errorHere)
@@ -193,8 +203,6 @@ CONTAINS
     f  = Imkd
     df = Imkdd
   END SUBROUTINE evaluateImkdZero
-
-
 
 END MODULE Calcs_Imag
 

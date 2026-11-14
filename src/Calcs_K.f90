@@ -33,9 +33,11 @@ CONTAINS
     INTEGER(C_INT), INTENT(IN)          :: i
     LOGICAL(C_BOOL)                     :: error
   
-    REAL(KIND=C_DOUBLE)     :: t_Start_Point, slope_At_Zero
-    REAL(KIND=C_DOUBLE)     :: aimrerr, tmaxL, tmaxR, ratio, threshold, t_small
-    LOGICAL(C_BOOL)         :: errorHere
+    REAL(KIND=C_DOUBLE)                 :: t_Start_Point, slope_At_Zero
+    REAL(KIND=C_DOUBLE)                 :: aimrerr, tmaxL, tmaxR, ratio, threshold, t_small
+    LOGICAL(C_BOOL)                     :: errorHere
+    LOGICAL(C_BOOL)                     :: tmaxIsPlaceholder
+    REAL(KIND=C_DOUBLE)                 :: mmaxD
     
     ! Grab the relevant scalar values for this iteration:
     current_y    = Cy(i)    ! Access y value for index i
@@ -53,8 +55,9 @@ CONTAINS
   
     
     ! --- Initialization ---
-    aimrerr = 1.0E-09_C_DOUBLE
-    threshold = 1.0E5_C_DOUBLE ! Threshold for a "large" tmax
+    aimrerr           = 1.0E-09_C_DOUBLE
+    threshold         = 1.0E5_C_DOUBLE ! Threshold for a "large" tmax
+    tmaxIsPlaceholder = .FALSE.
   
   
     ! Find starting points
@@ -70,10 +73,10 @@ CONTAINS
       !
       !    This includes the case 'IF y >= mu'
       !    Nothing to do; easy-peasy:
-      mmax = 0
-      mfirst = -1
-      kmax = 0.0_C_DOUBLE
-      tmax = 0.0_C_DOUBLE
+      mmax        = 0
+      mfirst      = -1
+      kmax        = 0.0_C_DOUBLE
+      tmax        = 0.0_C_DOUBLE
       left_Of_Max = .FALSE.
       
       RETURN
@@ -99,7 +102,34 @@ CONTAINS
         !
         ! This hopefully will flag potentially problematically large kmax/tmax/mmax:
   
-        tmax = threshold
+        ! For p > 2, locate the maximum properly rather than using a placeholder.
+        ! For large t, (1 - i c t)^alpha ~ (c t)^alpha exp(-i alpha pi/2), so
+        !   Im k(t) ~ C c^alpha sin(alpha pi/2) t^alpha - y t,
+        ! (alpha = (p-2)/(p-1), C = mu^(2-p)/(phi (p-2)), c = (p-1) phi mu^(p-1)),
+        ! which is maximised at
+        !   t0 = ( alpha C c^alpha sin(alpha pi/2) / y )^(1/(1 - alpha)).
+        ! Refine t0 by solving Im k'(t) = 0 on a bracket around it. (The large
+        ! y^(1-p)/phi that triggers this branch does not imply a large tmax: e.g.
+        ! p = 3, mu = 1, phi = 150, y = 6.7e-5 has tmax = 3.75e5, kmax = 25,
+        ! and treating 1e5 as tmax made the zero search fail.)
+        ! But when the maximum is so far out that it lies beyond hundreds of
+        ! thousands of zeros (k_max/pi > 1e4, far more than the region cap), it
+        ! is never reached; then keep the placeholder (and mmax = HUGE below), so
+        ! that the zeros are followed up the left side until the tail bound
+        ! declares convergence. (Using the true, astronomically large k_max there,
+        ! e.g. ~2e30 for p = 8, phi = 1e-14, y = 0.001, overflowed mmax.)
+        tmaxIsPlaceholder = .TRUE.
+        IF (Cp .GT. 2.0_C_DOUBLE) THEN
+          CALL findTmaxLargeT(tmax, errorHere)
+          IF (.NOT. errorHere) THEN
+            CALL evaluateImk(tmax, kmax, errorHere)
+            IF ( (.NOT. errorHere) .AND. (kmax / PI .LE. 1.0E4_C_DOUBLE) ) THEN
+              tmaxIsPlaceholder = .FALSE.
+            END IF
+          END IF
+          errorHere = .FALSE.
+        END IF
+        IF (tmaxIsPlaceholder) tmax = threshold    ! fall back to the placeholder
         t_Start_Point = tInitialGuess()   ! This computes large-t approx
         CALL evaluateImk(tmax, kmax, errorHere)    ! Now find the corresponding value of kmax
         IF (errorHere) THEN
@@ -157,11 +187,30 @@ CONTAINS
       END IF
 
       ! Find mmax from kmax
+      ! (Computed in double precision first: an astronomically large kmax
+      !  would overflow the integer.)
       IF (Cpdf) THEN
-        mmax = FLOOR(2.0_C_DOUBLE * kmax / PI) - 1
+        ! PDF zeros are at  Im k(t) = pi/2 + m pi  (see evaluateImkM), so the
+        ! last zero to the left of the max is the largest m with
+        ! pi/2 + m pi <= kmax.  (This gives -1 when kmax < pi/2.)
+        mmaxD = kmax / PI - 0.5_C_DOUBLE
       ELSE
-        mmax = FLOOR(kmax / PI)
+        mmaxD = kmax / PI
       END IF
+      IF (mmaxD .GE. DBLE(HUGE(mmax) - 2_C_INT)) THEN
+        mmax = HUGE(mmax) - 1_C_INT
+      ELSE
+        mmax = FLOOR(mmaxD)
+      END IF
+
+      ! In the 'very large tmax' case (B.1), tmax is only a placeholder, so the
+      ! true maximum of Im k(t) lies far beyond it and mmax computed from the
+      ! placeholder kmax is far too small. Never switch to the right of the max
+      ! in that case: keep stepping up the left side until convergence or the
+      ! region cap. (Switching at the placeholder mmax searches for zeros on
+      ! the wrong side and returns garbage; see e.g. y=0.001, mu=0.01,
+      ! phi=0.01, p=3.5.)
+      IF (tmaxIsPlaceholder) mmax = HUGE(mmax) - 1_C_INT
 
       ! Establish the first value of m to use, and whether the first zero is to the left of kmax
       IF (mmax .GT. 0) THEN
@@ -218,6 +267,52 @@ CONTAINS
       
       END FUNCTION tInitialGuess
 
+
+      SUBROUTINE findTmaxLargeT(tOut, failed)
+        ! p > 2 only: tmax from the large-t asymptotic form of Im k(t), refined
+        ! by rtsafe on Im k'(t) = 0. Sets failed = .TRUE. if no sign change of
+        ! Im k'(t) can be bracketed around the asymptotic value.
+        IMPLICIT NONE
+        REAL(KIND=C_DOUBLE), INTENT(OUT)  :: tOut
+        LOGICAL(C_BOOL), INTENT(OUT)      :: failed
+        
+        REAL(KIND=C_DOUBLE)               :: al, Cc, cc0, t0, tL, tR, dL, dR
+        LOGICAL(C_BOOL)                   :: errH
+        INTEGER(C_INT)                    :: j
+
+        failed = .TRUE.
+        tOut   = threshold
+        al     = (Cp - 2.0_C_DOUBLE) / (Cp - 1.0_C_DOUBLE)
+        Cc     = current_mu**(2.0_C_DOUBLE - Cp) / (current_phi * (Cp - 2.0_C_DOUBLE))
+        cc0    = (Cp - 1.0_C_DOUBLE) * current_phi * current_mu**(Cp - 1.0_C_DOUBLE)
+        t0      = DEXP( ( DLOG(al) + DLOG(Cc) + al * DLOG(cc0) + DLOG(DSIN(0.5_C_DOUBLE * al * PI)) &
+                      - DLOG(current_y) ) / (1.0_C_DOUBLE - al) )
+        IF ( .NOT. ( (t0 .GT. 0.0_C_DOUBLE) .AND. (t0 .LT. HUGE(t0)) ) ) RETURN
+
+        ! Bracket: Im k'(t) > 0 to the left of the maximum, < 0 to the right
+        tL = t0 / 2.0_C_DOUBLE
+        tR = t0 * 2.0_C_DOUBLE
+        DO j = 1, 60
+          CALL evaluateImkd(tL, dL, errH); IF (errH) RETURN
+          IF (dL .GT. 0.0_C_DOUBLE) EXIT
+          tL = tL / 2.0_C_DOUBLE
+        END DO
+        DO j = 1, 60
+          CALL evaluateImkd(tR, dR, errH); IF (errH) RETURN
+          IF (dR .LT. 0.0_C_DOUBLE) EXIT
+          tR = tR * 2.0_C_DOUBLE
+        END DO
+        IF ( .NOT. ( (dL .GT. 0.0_C_DOUBLE) .AND. (dR .LT. 0.0_C_DOUBLE) ) ) RETURN
+
+        CALL rtsafe(evaluateImkdZero, tL, tR, aimrerr, tOut, errH)
+        IF (errH .OR. .NOT. (tOut .GT. 0.0_C_DOUBLE)) THEN
+          tOut = threshold
+          RETURN
+        END IF
+        failed = .FALSE.
+        
+      END SUBROUTINE findTmaxLargeT
+
   
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!  
 
@@ -240,7 +335,7 @@ CONTAINS
         
 
         max_Search = 10
-        errorHere = .FALSE._C_BOOL
+        errorHere  = .FALSE._C_BOOL
         
         !!!!! LOWER BOUND
         !   - If slope at SP is *positive* (which it should be), only need to creep to the right
@@ -268,7 +363,7 @@ CONTAINS
         keep_Searching = .TRUE.
         DO WHILE (keep_Searching)
           oldBoundL = boundL
-          boundL = (boundL + 1.0E-2_C_DOUBLE) * 1.250E0_C_DOUBLE
+          boundL    = (boundL + 1.0E-2_C_DOUBLE) * 1.250E0_C_DOUBLE
           CALL evaluateImkd(boundL, slopeL, error)
           CALL evaluateImk(boundL, Imk_value, error)
           IF (error) CALL DBLEPR("ERROR: integrand zero =", -1, boundL, 1)
@@ -306,25 +401,26 @@ CONTAINS
         
   
         ! A valid upper bound:
-        ! - must have a negative SLOPE (must be negative)i.e., heading down), *AND*
+        ! - must have a negative SLOPE (must be negative) i.e., heading down), *AND*
         ! - must have a positive vale of kmax (or we may have a local maximum only) 
       
         search_Its = 0
         ! - If slope at SP is *positive*, and kmax positive, need bold steps to the right
         IF ( (slopeR .GT. 0.0E0_C_DOUBLE) .AND.  &
              (Imk_value .GT. 0.0_C_DOUBLE) ) THEN
-          boundR = startTKmax
+          boundR         = startTKmax
           keep_Searching = .TRUE.
           
           DO WHILE (keep_Searching)
             ! - If slope at SP is positive, take bold steps right to find upper bound
             search_Its = search_Its + 1
-            boundR = (boundR + 0.1_C_DOUBLE) * 2.0E0_C_DOUBLE
+            boundR     = (boundR + 0.1_C_DOUBLE) * 2.0E0_C_DOUBLE
       
             CALL evaluateImkd(boundR, slopeR, errorHere)
             IF (errorHere) THEN
               error = .TRUE.
               IF (Cverbose) CALL DBLEPR("ERROR: integrand zero =", -1, boundR, 1)
+              
               RETURN          
             END IF
 
@@ -332,6 +428,7 @@ CONTAINS
             IF (errorHere) THEN
               error = .TRUE.
               IF (Cverbose) CALL DBLEPR("ERROR: integrand zero =", -1, boundR, 1)
+              
               RETURN          
             END IF
 
@@ -348,11 +445,12 @@ CONTAINS
         keep_Searching = .TRUE.
         DO WHILE (keep_Searching)
           oldBoundR = boundR
-          boundR = boundR * 0.90E0_C_DOUBLE
+          boundR    = boundR * 0.90E0_C_DOUBLE
           CALL evaluateImkd(boundR, slopeR, errorHere)
           IF (errorHere) THEN
             error = .TRUE.
             IF (Cverbose) CALL DBLEPR("ERROR: integrand zero =", -1, boundR, 1)
+            
             RETURN          
           END IF
 
@@ -360,15 +458,15 @@ CONTAINS
           IF (errorHere) THEN
             error = .TRUE.
             IF (Cverbose) CALL DBLEPR("ERROR: integrand zero =", -1, boundR, 1)
+            
             RETURN          
           END IF
-
 
           IF ( (slopeR .GT. 0.0E0_C_DOUBLE) .AND.   &
                (Imk_value .GT. 0.0_C_DOUBLE) ) THEN
             ! - Gone too far, so keep previous bound
             keep_Searching = .FALSE.
-            boundR = oldBoundR
+            boundR         = oldBoundR
           END IF
         END DO
         tmaxR = boundR
@@ -396,7 +494,7 @@ CONTAINS
     LOGICAL(C_BOOL)               :: error
 
     ! Initialize
-    abs1mp = ABS(1.0_C_DOUBLE - Cp)
+    abs1mp     = ABS(1.0_C_DOUBLE - Cp)
     findKmaxSP = 0.0_C_DOUBLE
     
     ! We find a small-t approx, a large-t approx, and a combined approx.
@@ -406,15 +504,15 @@ CONTAINS
       ! CASE: 1 < p < 2, AND y < mu
   
       ! Try small-t approximation
-      tsmall = DSQRT(2.0_C_DOUBLE * (current_mu - current_y)/current_mu) * &
-               current_mu**(1.0_C_DOUBLE - Cp) / current_phi
+      tsmall     = DSQRT(2.0_C_DOUBLE * (current_mu - current_y)/current_mu) * &
+                     current_mu**(1.0_C_DOUBLE - Cp) / current_phi
       findKmaxSP = tsmall
     ELSE
       ! This should be the CASE: p > 2, AND y < mu
       omegaInf = (PI / 2.0_C_DOUBLE) * &
-                 (1.0_C_DOUBLE - Cp)/(2.0_C_DOUBLE*Cp - 1.0_C_DOUBLE)
-      tsmall = current_mu**(1.0_C_DOUBLE - Cp) / ( (1.0_C_DOUBLE - Cp)) * &
-               DTAN(omegaInf)
+                    (1.0_C_DOUBLE - Cp)/(2.0_C_DOUBLE*Cp - 1.0_C_DOUBLE)
+      tsmall   = current_mu**(1.0_C_DOUBLE - Cp) / ( (1.0_C_DOUBLE - Cp)) * &
+                    DTAN(omegaInf)
       
       CALL evaluateImkd(tsmall, slope, error)
       IF (error) RETURN
@@ -462,19 +560,23 @@ CONTAINS
     LOGICAL(C_BOOL), INTENT(IN)         :: left_Of_Max
     LOGICAL(C_BOOL), INTENT(INOUT)      :: error
   
-    REAL(KIND=C_DOUBLE)     :: valueL, valueR, multiplier
-    REAL(KIND=C_DOUBLE)     :: df, valueMid
-    INTEGER(C_INT)          :: maxSearch,its
-    LOGICAL(C_BOOL)         :: stopIterating
-  
+    REAL(KIND=C_DOUBLE)                 :: valueL, valueR, multiplier
+    REAL(KIND=C_DOUBLE)                 :: df, valueMid
+    LOGICAL(C_BOOL)                     :: stopIterating
+    INTEGER(C_INT)                      :: maxSearch,its
+    INTEGER(C_INT), PARAMETER           :: maxWiden = 2000_C_INT
+      ! Cap on bracket-widening steps. Each step multiplies the distance from
+      ! the origin by 1.05 (or 0.95), so 2000 steps covers a factor of ~1e42:
+      ! far more than any genuine bracket needs. Hitting it means the zero
+      ! being sought does not exist (e.g. m beyond mmax), so flag an error.
   
 
     ! Initialisation
     maxSearch = 10  ! Don't spend too long, so set limit
-    valueL = 0.0_C_DOUBLE
-    valueR = 0.0_C_DOUBLE
-    df = 0.0_C_DOUBLE
-    valueMid = 0.95_C_DOUBLE
+    valueL    = 0.0_C_DOUBLE
+    valueR    = 0.0_C_DOUBLE
+    df        = 0.0_C_DOUBLE
+    valueMid  = 0.95_C_DOUBLE
     
     ! Set multipier: this adjust the sign depending on whether we are
     ! left of the max (so left bound is negative) or to the right of
@@ -517,20 +619,20 @@ CONTAINS
           IF( valueL .LE. 0.0_C_DOUBLE) stopIterating = .TRUE.
         END DO
   
-  
-  
         ! The solution depends on what side of the max we are.
         ! If to the LEFT of the max of Im k(t), zeroL should give a -ive value; zeroR a +ive value.
         its = 0_C_INT
-        stopIterating = .FALSE.
         DO WHILE ( valueR .LT. 0.0_C_DOUBLE) 
           ! We are on the LEFT of the maximum of Im k(t), but the R bound gives a -ive value.
           ! So we need to go RIGHT a little.
+          its = its + 1_C_INT
+          IF (its .GT. maxWiden) THEN
+            error = .TRUE.
+            IF (Cverbose) CALL INTPR("ERROR: improveKZeroBounds: no right bound (left of max), m =", -1, m, 1)
+            EXIT
+          END IF
           zeroR = (zeroR + 0.1_C_DOUBLE) * 1.05_C_DOUBLE
           CALL evaluateImkM(zeroR, valueR, df, m, error)
-
-          IF (its .GE. 100_C_INT) stopIterating = .TRUE.
-          IF( valueR .GE. 0.0_C_DOUBLE) stopIterating = .TRUE.
         END DO
         
       END IF
@@ -538,18 +640,32 @@ CONTAINS
       ! The solution depends on what side of the max we are.
       ! If to the RIGHT of the max of Im k(t), zeroL should give a +ive value; zeroR a -ive value.
       IF ( .NOT.(left_Of_Max) ) THEN
+        its = 0_C_INT
         DO WHILE ( valueL .LT. 0.0_C_DOUBLE) 
           ! We are on the RIGHT of the maximum of Im k(t), but the L bound gives a -ive value.
           ! So we need to go LEFT a little.
+          its = its + 1_C_INT
+          IF (its .GT. maxWiden) THEN
+            error = .TRUE.
+            IF (Cverbose) CALL INTPR("ERROR: improveKZeroBounds: no left bound (right of max), m =", -1, m, 1)
+            EXIT
+          END IF
           zeroL = (zeroL - 0.1_C_DOUBLE) * 0.95_C_DOUBLE
           CALL evaluateImkM(zeroL, valueL, df, m, error)
         END DO
 
         ! The solution depends on what side of the max we are.
         ! If to the RIGHT of the max of Im k(t), zeroL should give a -ive value; zeroR a +ive value.
+        its = 0_C_INT
         DO WHILE ( valueR .GT. 0.0_C_DOUBLE) 
           ! We are on the RIGHT of the maximum of Im k(t), but the R bound gives a +ive value.
           ! So we need to go RIGHT a little.
+          its = its + 1_C_INT
+          IF (its .GT. maxWiden) THEN
+            error = .TRUE.
+            IF (Cverbose) CALL INTPR("ERROR: improveKZeroBounds: no right bound (right of max), m =", -1, m, 1)
+            EXIT
+          END IF
           zeroR = (zeroR + 0.1_C_DOUBLE) * 1.05_C_DOUBLE
           CALL evaluateImkM(zeroR, valueR, df, m, error)
         END DO
@@ -646,7 +762,7 @@ CONTAINS
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
     
     
-    SUBROUTINE findExactZeros(m, tL, tR, tStart, tZero, left_Of_Max, error) 
+    SUBROUTINE findExactZeros(m, tL, tR, tStart, tZero, left_Of_Max, error, xacc_in) 
   ! Find the exact zeros of the integrand
   
     USE tweedie_params_mod
@@ -661,26 +777,30 @@ CONTAINS
     REAL(KIND=C_DOUBLE), INTENT(OUT)    :: tZero
     LOGICAL(C_BOOL), INTENT(IN)         :: left_Of_Max
     LOGICAL(C_BOOL), INTENT(INOUT)      :: error
+    REAL(KIND=C_DOUBLE), INTENT(IN)     :: xacc_in
+      ! Caller-supplied root-finding tolerance. Pass a loose value (e.g. 1e-7)
+      ! for zeros that only bound a summed quadrature region; pass a tight
+      ! value (e.g. 1e-11) for any zero that will be used directly by the
+      ! Sidi acceleration (xvec/wvec entries), since those are used
+      ! arithmetically (via 1/x_i terms) and imprecision there corrupts the
+      ! extrapolation itself, not just a quadrature boundary.
   
-    REAL(KIND=C_DOUBLE)   :: xacc, fL, fR, dfL, dfR, tstart_update, tMid
-    LOGICAL(C_BOOL)       :: errorHere
+    REAL(KIND=C_DOUBLE)                 :: xacc, fL, fR, dfL, dfR, tstart_update, tMid
+    LOGICAL(C_BOOL)                     :: errorHere
   
     ! INITIALIZE ALL LOCAL VARIABLES
-    errorHere = .FALSE.
-    xacc = 1.0E-11_C_DOUBLE
-    fL = 0.0_C_DOUBLE
-    fR = 0.0_C_DOUBLE
-    dfL = 0.0_C_DOUBLE
-    dfR = 0.0_C_DOUBLE
+    errorHere     = .FALSE.
+    xacc          = xacc_in
+    fL            = 0.0_C_DOUBLE
+    fR            = 0.0_C_DOUBLE
+    dfL           = 0.0_C_DOUBLE
+    dfR           = 0.0_C_DOUBLE
     tstart_update = 0.0_C_DOUBLE
-    tMid = 0.0_C_DOUBLE
-    tZero = 0.0_C_DOUBLE  ! Initialize OUT parameter too
+    tMid          = 0.0_C_DOUBLE
+    tZero         = 0.0_C_DOUBLE  ! Initialize OUT parameter too
     
     ! Sync the local value of  m  to the shared value.
     m_shared = m
-
-    ! Set the accuracy
-    xacc = 1.0E-11_C_DOUBLE
   
     ! Find mmax, which depends on whether we are working with the PDF or the CDF.
     ! The PDF uses cos Im k(t) in the integrand; the CDF has sin Im k(t) in the integrand.
@@ -691,12 +811,14 @@ CONTAINS
     CALL evaluateImkM(tL, fL, dfL, m, errorHere)
     IF (errorHere) THEN
       error = .TRUE.
+      
       RETURN
     END IF
 
     CALL evaluateImkM(tR, fR, dfR, m, errorHere)
     IF (errorHere) THEN
       error = .TRUE.
+      
       RETURN
     END IF
 
@@ -708,6 +830,7 @@ CONTAINS
       IF (errorHere) THEN
         IF (Cverbose) CALL DBLEPR("Bounds do not bracket the zero (findExactZeros)", -1, fR, 1)
         error = .TRUE.
+        
         RETURN
       END IF
     END IF
@@ -718,34 +841,53 @@ CONTAINS
     
       CALL rtsafe(evaluateImkM_wrapper, tL, tR, xacc, tZero, errorHere)
       IF (errorHere) THEN
-        error = .TRUE.
-        IF (Cverbose) CALL DBLEPR("ERROR: cannot solve", -1, tZero, 1)
-        RETURN
-      END IF  
+        ! rtsafe can fail its step-size convergence tolerance at very large t
+        ! even when tZero is already essentially a root. Re-check the actual
+        ! function value AT tZero before treating this as a genuine failure.
+        CALL evaluateImkM(tZero, fL, dfL, m, errorHere)
+        IF ( DABS(fL) .LT. 1.0E-08_C_DOUBLE ) THEN
+          ! Near-miss only: tZero is good enough, do not flag error
+          errorHere = .FALSE.
+        ELSE
+          error = .TRUE.
+          IF (Cverbose) CALL DBLEPR("ERROR: cannot solve", -1, tZero, 1)
+
+          RETURN
+        END IF
+      END IF 
     ELSE IF ( (Cpsmall) .AND. (current_y .LT. current_mu) ) THEN
     
       ! When small p and small y, fight harder for good starting bounds
       CALL improveKZeroBounds(m, left_Of_Max, tStart, tL, tR, error)
-!      IF (error) THEN
-!        IF (Cverbose) CALL DBLEPR("ERROR: cannot solve", -1, tZero, 1)
-!        RETURN
-!      END IF
       CALL rtsafe(evaluateImkM_wrapper, tL, tR, xacc, tZero, errorHere)
 
       IF (errorHere) THEN
         error = .TRUE.
         IF (Cverbose) CALL DBLEPR("ERROR: cannot solve", -1, tZero, 1)
+        
         RETURN
       END IF
-    ELSE
-      ! Default to rtnewton for "easy" cases (e.g., initial zeros)
-      tstart_update = (tL + tR) / 2.0_C_DOUBLE
-  !    CALL rtnewton(i, evaluateImkM_wrapper, tstart_update, xacc, tZero)
-      CALL rtsafe(evaluateImkM_wrapper, tL, tR, xacc, tZero, errorHere)
+        ELSE
+        ! Default to rtnewton for "easy" cases (e.g., initial zeros)
+        tstart_update = (tL + tR) / 2.0_C_DOUBLE
+  !      CALL rtnewton(i, evaluateImkM_wrapper, tstart_update, xacc, tZero)
+        CALL rtsafe(evaluateImkM_wrapper, tL, tR, xacc, tZero, errorHere)
       
-      IF (errorHere) THEN
-        error = .TRUE.
-        RETURN
+        IF (errorHere) THEN
+          ! Same near-miss check as the m <= -3 branch above: rtsafe can fail
+          ! its step-size convergence tolerance at very large t even when
+          ! tZero is already essentially a root. Re-check the actual function
+          ! value AT tZero before treating this as a genuine failure.
+          CALL evaluateImkM(tZero, fL, dfL, m, errorHere)
+          IF ( DABS(fL) .LT. 1.0E-08_C_DOUBLE ) THEN
+            ! Near-miss only: tZero is good enough, do not flag error
+            errorHere = .FALSE.
+          ELSE
+            error = .TRUE.
+            IF (Cverbose) CALL DBLEPR("ERROR: cannot solve", -1, tZero, 1)
+            
+          RETURN
+        END IF
       END IF
     END IF
     

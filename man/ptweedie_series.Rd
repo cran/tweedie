@@ -5,7 +5,8 @@
 \alias{ptweedie.series}
 \title{Series Evaluation for the Tweedie Distribution Function}
 \usage{
-ptweedie_series(q, power, mu, phi, verbose = FALSE, details = FALSE)
+ptweedie_series(q, power, mu, phi, lower.tail = TRUE, log.p = FALSE, 
+                       verbose = FALSE, details = FALSE, max.terms = 1e6)
 
 ptweedie.series(q, power, mu, phi, verbose = FALSE, details = FALSE)
 }
@@ -18,12 +19,28 @@ ptweedie.series(q, power, mu, phi, verbose = FALSE, details = FALSE)
 
 \item{phi}{the dispersion parameter \eqn{\phi}{phi}.}
 
-\item{verbose}{logical; if \code{TRUE}, displays some internal computation details. The default is \code{FALSE}.}
+\item{lower.tail}{logical; if \code{TRUE} (the default), computes \eqn{F(y)=\Pr(Y\le y)};
+if \code{FALSE}, computes the upper tail \eqn{S(y)=\Pr(Y>y)} directly, rather than as
+\code{1 - ptweedie_series(...)}.}
 
-\item{details}{logical; if \code{TRUE}, returns the value of the distribution function and some details.}
+\item{log.p}{logical; if \code{TRUE}, the logarithm of the probability is returned,
+computed directly via log-sum-exp accumulation over the series terms rather than as
+\code{log(ptweedie_series(...))}. This retains accuracy even when the probability
+itself would underflow to zero.}
+
+\item{verbose}{logical; if \code{TRUE}, displays some internal computation details. 
+The default is \code{FALSE}.}
+
+\item{details}{logical; if \code{TRUE}, returns the value of the distribution function 
+and some details.}
+
+\item{max.terms}{integer; the maximum number of terms summed for each value before the 
+summing is truncated, and a warning produced. The default is \code{1e6}, enough for
+\eqn{\lambda}{lambda} up to about \eqn{4\times 10^9}{4e9}; each extra million terms takes
+about half a second per value.}
 }
 \value{
-A numeric vector of densities.
+A numeric vector of probabilities (or log-probabilities, if \code{log.p = TRUE}).
 }
 \description{
 Evaluates the distribution function (\acronym{df}) for Tweedie distributions 
@@ -33,9 +50,18 @@ the mean \code{mu}, dispersion \code{phi}, and power parameter \code{power}.
 \emph{Not usually called by general users}, but can be in the case of evaluation problems.
 }
 \note{
-The 'exact' values for the inverse Gaussian distribution are not really exact, but evaluated using inverse normal distributions,
-for which very good numerical approximation are available in R.
+The 'exact' values for the inverse Gaussian distribution are not really exact, but evaluated using 
+inverse normal distributions, for which very good numerical approximation are available in R.
 }
+\section{Accuracy}{
+
+The terms of the series are all positive, and are summed on the log scale, so
+both tails keep full relative accuracy, far into the tails.
+The only limitation is the number of terms: if more than \code{max.terms} are 
+needed (when \eqn{\lambda}{lambda} is very large), the series is truncated and a
+warning is given.
+}
+
 \examples{
 # Plot a Tweedie distribution function
 y <- seq(0.01, 4, length = 50)
@@ -44,6 +70,10 @@ plot(y, Fy, type = "l", lwd = 2, ylab = "Distribution function")
 
 }
 \references{
+Dunn, Peter K and Smyth, Gordon K (Submitted).
+Evaluation of the Tweedie exponential dispersion model distribution function.
+Submitted.
+
 Dunn, Peter K and Smyth, Gordon K (2005).
 Series evaluation of Tweedie exponential dispersion model densities
 \emph{Statistics and Computing},

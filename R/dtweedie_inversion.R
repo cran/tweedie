@@ -12,16 +12,21 @@
 #' @param mu the mean parameter \eqn{\mu}{mu}.
 #' @param phi the dispersion parameter \eqn{\phi}{phi}.
 #' @param power scalar; the power parameter \eqn{p}{power}.
-#' @param method the method to use; one of \code{1}, \code{2}, or \code{3} (the default).
+#' @param method the method to use; one of \code{1}, \code{2}, or \code{3} (the default), 
+#'   or \code{NULL} to choose, for each value, the method with the smallest multiplier 
+#'   (Dunn and Smyth, 2008). Method 3 (rescaling \code{y} to one) keeps the relative 
+#'   accuracy in the tails, where Methods 1 and 2 can lose it entirely. 
+#'   (Before version 3.2.0, this argument was ignored, and the method was always chosen as for \code{NULL}.)
 #' @param verbose logical; if \code{TRUE}, display some internal computation details. The default is \code{FALSE}.
 #' @param details logical; if \code{TRUE}, return a list with basic details of the integration. The default is \code{FALSE}.
 #' @param IGexact logical; if \code{TRUE} (the default), evaluate the inverse Gaussian distribution using the 'exact' values, otherwise uses inversion.
 #'
-#' @return A numeric vector of densities if \code{details=FALSE}; if \code{details = TRUE}, a list containing \code{denisty} (a vector of the values of the density), \code{regions} (a vector of the number of integration regions used),\code{method} (a vector giving the evaluation method used; see the Note below on the three methods), and \code{exitstatus} (a vector, where a \code{1} for any value means a computational problem or target relative accuracy not reached, for the corresponding observation).
+#' @return A numeric vector of densities if \code{details=FALSE}; if \code{details = TRUE}, a list containing \code{density} (a vector of the values of the density), \code{logdensity} (its logarithm, computed without underflow), \code{regions} (a vector of the number of integration regions used),\code{method} (a vector giving the evaluation method used; see the Note below on the three methods), and \code{exitstatus} (a vector, where a \code{1} for any value means a computational problem or target relative accuracy not reached, for the corresponding observation).
 #' 
 #' @note
-#' The 'exact' values for the inverse Gaussian distribution are not really exact, but evaluated using inverse normal distributions,
-#' for which very good numerical approximation are available in R.
+#' The 'exact' values for the inverse Gaussian distribution are not really exact, 
+#' but evaluated using statmod::[pdpqr]invgauss, all of which are very accurate
+#' (Giner & Smyth, 2016).
 
 #' For special cases of \eqn{p} (i.e., \eqn{p = 0, 1, 2, 3}), where no inversion is needed, \code{regions} and \code{method} are set to \code{NA} for all values of \code{y}.
 #' For special cases of \code{y} for other values of \eqn{p} (i.e., \eqn{P(Y = 0)}), \code{regions} and \code{method} are set to \code{NA}.
@@ -35,7 +40,13 @@
 #' \emph{Statistics and Computing}, 
 #' \bold{18}, 73--86.
 #' \doi{10.1007/s11222-007-9039-6}
-
+#' 
+#' Giner G., Smyth G. K. (2016). 
+#' statmod: probability calculations for the inverse Gaussian distribution. 
+#' \emph{The R Journal},
+#' \bold{8}(1), 339--351. 
+#' \doi{doi:10.32614/RJ-2016-024}
+#' 
 #' @examples
 #' # Plot a Tweedie density
 #' y <- seq(0.02, 4, length = 50)
@@ -68,16 +79,19 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
   phi <- out$phi
   
   # cdf    is the whole vector; the same length as  y.
-  # All is resolved in the end.
+  # All is resolved (e.g., with special cases) in the end.
   density <- numeric(length = length(y) )
   regions <- rep(NA, length(y)) 
-  
+  exitstatus_out <- integer(length(y))
+  # exitstatus: 0 for values computed exactly (special cases); filled from the
+  # Fortran for the rest. Always the same length as  y.
+
   # IDENTIFY SPECIAL CASES
   special_y_cases <- rep(FALSE, length(y))
   if (verbose) cat("- Checking for special cases\n")
   out <- special_cases(y, mu, phi, power,
                        IGexact = IGexact,
-                       type = "PDF")
+                       type    = "PDF")
   
   special_p_cases <- out$special_p_cases
   special_y_cases <- out$special_y_cases
@@ -92,9 +106,10 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
   
   if ( special_p_cases ) {
     density <- out$f
+    logdensity <- log(density)
     optimal_Method <- array(NA, dim = length(y)) 
   } else {
-		# NOT special p case; ONLY special y cases 
+		# ONLY special y (not p) cases 
 		
 		# Now use FORTRAN on the remaining values:
 		regions <- integer(length = length(y)) # Filled with zeros by default
@@ -104,26 +119,25 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
     optimal_Method <- array(NA, dim = N) 
 
 		
-		### BEGIN SET UP
+		### BEGIN: SET UP
 		pSmall  <- ifelse( (power > 1) & (power < 2), 
-											 TRUE, FALSE )
+											 TRUE, 
+											 FALSE )
 	
 		# Initialise
 		exitstatus_scalar <- as.integer(0)
 		relerr_scalar     <- as.double(0.0)
 		its_scalar        <- as.integer(0)
-		### END SET UP
+		### END: SET UP
 		
 		
-		# Establish which method to use
-		# For special cases, method is 0.
-		if ( is.null(method)){
-			method <- array(0, dim = N)
-		} else {
-			method <- array( method, 
-											 dim = N)
+		# Establish which method to use: the 'method' given (1, 2 or 3) for every
+		# value or, if 'method' is NULL, for each value the method with the
+		# smallest multiplier (below). (Before, 'method' was ignored, and the
+		# method with the smallest multiplier was always used.)
+		if ( !is.null(method) ) {
+			if ( (length(method) != 1) || !(method %in% 1:3) ) stop("method must be 1, 2, 3, or NULL.")
 		}
-		method[special_y_cases] <- 0
 		# There are three approaches ('method'), each a product of a simple bit
 		# and a complicated bit computed in FORTRAN
 		#
@@ -134,27 +148,29 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
 		#
 		# If no method is explicitly requested, find the notional "optimal" method for each i.
 		
-		### BEGIN ESTABLISH METHOD
-		theta <- ( mu ^ (1 - power) - 1 ) / ( 1 - power )
-		if ( ( abs(power - 2 ) ) < 1.0e-07 ){
-			kappa <- log(mu) + (2 - power) * ( log(mu) ^ 2 ) / 2
-		} else {
-			kappa <- ( mu ^ (2 - power) - 1 ) / (2 - power)
-		}
-	
+		### BEGIN: ESTABLISH METHOD
+		# The factors use the unit deviance, computed without cancellation (see
+		# tweedie_dev()); the factor for Method 1, exp{(y theta - kappa)/phi} with
+		# theta = (mu^(1 - p) - 1)/(1 - p) and kappa = (mu^(2 - p) - 1)/(2 - p),
+		# is exp[{d(y, 1) - d(y, mu)}/(2 phi)], which avoids the cancellation in
+		# y theta - kappa
+		dev   <- tweedie_dev(y     = y, 
+		                     mu    = mu,
+		                     power = power )
+		dev_1 <- tweedie_dev(y     = y, 
+		                     mu    = 1,
+		                     power = power )
+
 		# Method 1
-		m1 <- exp( (y * theta - kappa ) / phi )
-		dev <- tweedie_dev(y = y, 
-											 mu = mu,
-											 power = power )
-		
+		m1 <- exp( (dev_1 - dev) / (2 * phi) )
+
 		# Method 2
 		m2 <- 1 / mu
-	
+
 		# Method 3
 		m3 <- exp( -dev/(2 * phi) ) / y
-			
-		# Select method: this is an n x 3 array of the vaklues of [m1, m2, m3], 
+
+		# Select method: this is an n x 3 array of the values of [m1, m2, m3], 
 		# and from this we chose the method (i.e., column) containing the minimum
 		method_List <- array(c(m1, m2, m3), 
 												 dim = c(length(y), 3))
@@ -162,7 +178,8 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
 	
 		optimal_Method <- apply(method_List, 
 														MARGIN = 1, 
-														FUN = which.min)
+														FUN    = which.min)
+		if ( !is.null(method) ) optimal_Method[] <- method
 		optimal_Method[special_y_cases] <- 0  
 	
 		### BEGIN: Set parameters for FORTRAN call, depending on method
@@ -171,22 +188,23 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
 		
 		# Set up empty vector to fill for other methods:
 		phi_F <- phi
-		y_F <- y
+		y_F   <- y
 	
 		# Method 1 just uses the given  y  and  phi
-		if (any(optimal_Method == 2)){
-			use_M2 <- optimal_Method==2
+		if (any(optimal_Method == 2L)){
+			use_M2          <- optimal_Method==2L
 			phi_F[ use_M2 ] <- phi[use_M2] / mu[use_M2] ^ (2 - power)
-			y_F[ use_M2 ] <- y[use_M2]/mu[use_M2]
+			y_F[ use_M2 ]   <- y[use_M2]/mu[use_M2]
 		}
 
-		if (any(optimal_Method == 3)){
-			use_M3 <- optimal_Method==3
+		if (any(optimal_Method == 3L)){
+			use_M3          <- optimal_Method==3L
 			phi_F[ use_M3 ] <- phi[use_M3] / y[use_M3] ^ (2 - power)
-			y_F[ use_M3 ] <- 1
+			y_F[ use_M3 ]   <- 1
 		}
 		### END: Set parameters for FORTRAN call, depending on method
 	
+		# NOW CALL FORTRAN ROUTINE:
 		tmp <- .C("twcomputation",
 							N          = as.integer(N_nonSpecial),
 							power      = as.double(power),
@@ -195,25 +213,34 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
 							mu         = as.double(mu_F[!special_y_cases]),
 							verbose    = as.integer( verbose ),
 							pdf        = as.integer(1),          # 1: TRUE, as this is the PDF
-							# THE OUTPUTS:
+							tail       = as.integer(0),          # This input is only relevant for the CDF
+						    # THE OUTPUTS:
 							funvalue   = numeric(N_nonSpecial),  # funvalue
 							exitstatus = integer(N_nonSpecial),  # exitstatus
 							relerr     = numeric(N_nonSpecial),  # relerr
 							its        = integer(N_nonSpecial),  # its
 							PACKAGE    = "tweedie")
 		
-		density[!special_y_cases] <- tmp$funvalue
-		regions[!special_y_cases] <- tmp$its
+		density[!special_y_cases]        <- tmp$funvalue
+		regions[!special_y_cases]        <- tmp$its
+		exitstatus_out[!special_y_cases] <- tmp$exitstatus
 
-		# Reconstruct
-		if (any(optimal_Method == 1)){
-			use_M1 <- optimal_Method==1
+		# Reconstruct (and the log of the density, from the logs of the
+		# factors, so it does not underflow where the density does)
+		logdensity <- log( pmax(density, 0) )
+		logmult    <- rep(0, length(y))
+		logmult[optimal_Method == 1L] <- ( (dev_1 - dev) / (2 * phi) )[optimal_Method == 1L]
+		logmult[optimal_Method == 2L] <- ( -log(mu) )[optimal_Method == 2L]
+		logmult[optimal_Method == 3L] <- ( -dev / (2 * phi) - log(y) )[optimal_Method == 3L]
+		logdensity[!special_y_cases] <- logdensity[!special_y_cases] + logmult[!special_y_cases]
+		if (any(optimal_Method == 1L)){
+			use_M1          <- optimal_Method==1L
 			density[use_M1] <- density[use_M1] * m1[use_M1]
 		}    
-		if (any(optimal_Method == 2)){
+		if (any(optimal_Method == 2L)){
 			density[use_M2] <- density[use_M2] * m2[use_M2]
 		}  
-		if (any(optimal_Method == 3)){
+		if (any(optimal_Method == 3L)){
 			density[use_M3] <- density[use_M3] * m3[use_M3]
 		}
 		
@@ -222,11 +249,19 @@ dtweedie_inversion <- function(y, mu, phi, power, method = 3, verbose = FALSE,
   }
 
   # Return
+  n_bad <- sum(exitstatus_out == 1L)
+  if (n_bad > 0) {
+    warning("dtweedie_inversion: the numerical integration did not reach the target accuracy for ", n_bad,
+            " of ", length(exitstatus_out), " value(s); these may be inaccurate ",
+            "(use details = TRUE to see which: exitstatus = 1).", call. = FALSE)
+  }
+
   if (details) {
-    return( list( density = density,
-                  regions = regions,
-                  method = optimal_Method,
-                  exitstatus = tmp$exitstatus))
+    return( list( density    = density,
+                  logdensity = logdensity,   # without underflow (from the logs of the factors)
+                  regions    = regions,
+                  method     = optimal_Method,
+                  exitstatus = exitstatus_out))
   } else {
     return(density)
   }
@@ -239,11 +274,11 @@ dtweedie.inversion <- function(y, power, mu, phi, method = 3, verbose, details){
   lifecycle::deprecate_warn(when = "3.0.5", 
                             what = "dtweedie.inversion()", 
                             with = "dtweedie_inversion()")
-  dtweedie_inversion(y = y, 
-                     mu = mu, 
-                     phi = phi, 
-                     power = power, 
-                     method = method, 
+  dtweedie_inversion(y       = y, 
+                     mu      = mu, 
+                     phi     = phi, 
+                     power   = power, 
+                     method  = method, 
                      verbose = FALSE, 
                      details = FALSE)
 }
