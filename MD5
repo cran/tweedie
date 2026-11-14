@@ -1,6 +1,6 @@
-5b2385f1ebeab7bb8c4af8c02a59730a *DESCRIPTION
+57cfec6aec9cd7657aeef67d5313912a *DESCRIPTION
 48a5240188a85526693a7e17eb405f32 *NAMESPACE
-65c09f9116ddc577f5aca42b6b7e8dca *NEWS.md
+7c31507d96845115ba3bd74fade39140 *NEWS.md
 72c582e36a69086077043bf2a24a53cc *R/dtweedie_interpolation.R
 61eeff41ff52642fcaa5e7b3243a0a16 *R/dtweedie_inversion.R
 8b5919f0358a4cf50324e39406954c79 *R/dtweedie_saddle.R
@@ -23,7 +23,7 @@ a1ff9f009b77c8278b799c28ca08ba89 *R/tweedie_profile.R
 4f32f508c6847bd0f46e38c3e3bcf4d3 *R/tweedie_regimes.R
 0ee66637990294b2085ce3a9990f8e48 *R/utils.R
 feaae713088b784a3df47239f76b21ee *R/zzz.R
-00a77998e377b586a2e5cc8d82b1dd7a *README.md
+49e5ed8468e0dfb4cfc6f56d6a145170 *README.md
 29cf7d47d34a2b0e7ae0e2046f2d132b *build/partial.rdb
 2e4e6720d9487781d4bd661e568d54a3 *build/vignette.rds
 5b12a816b57d2832f02b60b26d08c1cf *cleanup
@@ -56,7 +56,7 @@ cb57d286d3263e986f86e298699356ae *man/tweedie_integrand.Rd
 7dc9ec6fd8dbb36bd0d1fba533a0736c *man/tweedie_lambda.Rd
 50a0b3c4f84568807238d79675048920 *man/tweedie_plot.Rd
 1af854a7a694c4ba03ec03e78fe68f3f *man/tweedie_profile.Rd
-1efe7101a94246cb1eb2718b632c0321 *src/00tweedie_params.f90
+13e65985f4b53fe074cb2f0bd8d77030 *src/00tweedie_params.f90
 0a0292bd6a301bfa9c0f8a39cde4948f *src/Calcs_Imag.f90
 900c6f427701c9b31fc5b1c770562813 *src/Calcs_K.f90
 5bc3b0dff462e546b59f9ce3b93dbace *src/Calcs_Real.f90
