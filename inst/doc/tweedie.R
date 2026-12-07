@@ -8,7 +8,7 @@ knitr::opts_chunk$set(
 library(tweedie)
 library(statmod)   # For the tweedie() family function, for use in glm()
 
-set.seed(96)
+set.seed(961)
 N <- 25
 # Poisson mean (lambda): the gamma summands have shape 2 and scale 1
 lambda <- 1.5
@@ -19,14 +19,14 @@ y <- replicate(N, {
 })
 
 mod.tw <- glm(y ~ 1, 
-             family = statmod::tweedie(var.power  = 1.5, 
+             family = statmod::tweedie(var.power  = 1.3, 
                                        link.power = 0) )
              # link.power = 0  means the log-link
 
 ## ----TWqqplot-----------------------------------------------------------------
-qqnorm( qr <- statmod::qresid(mod.tw),
+qqnorm( rQ <- statmod::qresid(mod.tw),
        las = 1)
-qqline(qr,
+qqline(rQ,
       col = "grey")
 
 ## ----TWrandom-----------------------------------------------------------------
@@ -141,10 +141,10 @@ anova(PSNMod,
       test       = "F")
 
 ## ----PSNRes-------------------------------------------------------------------
-qr <- statmod::qresid(PSNMod)
-qqnorm(qr,
+rQ <- statmod::qresid(PSNMod)
+qqnorm(rQ,
       las = 1)
-qqline(qr,
+qqline(rQ,
       col = "grey")
 
 ## ----QRainLoad----------------------------------------------------------------
@@ -187,10 +187,10 @@ anova(QRainMod,
       test       = "F")
 
 ## ----QRainRes-----------------------------------------------------------------
-qr <- statmod::qresid(QRainMod)
-qqnorm(qr,
+rQr <- statmod::qresid(QRainMod)
+qqnorm(rQ,
       las = 1)
-qqline(qr,
+qqline(rQ,
       col = "grey")
 
 ## ----QrainConvert-------------------------------------------------------------

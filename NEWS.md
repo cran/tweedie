@@ -1,10 +1,46 @@
+tweedie 3.3.1 (Release date: 2026-12-07)
+==============
+
+## Summary
+
+## Changed and fix
+* Fixed some minor typos in the vignette.
+* Corrections to README.
+* ptweedie() for p > 2 no longer depends on the speed of the computer. When
+  integrating the density, it stopped after 3 seconds; on a slow machine (or
+  under valgrind, as in CRAN's checks) it then gave the less accurate inversion
+  value instead (relative errors of about 1e-8 rather than 1e-10), which made
+  four tests fail. The time limit is removed; the limit of 2000 density
+  evaluations remains.
+* The regimes changed where p was larger than 2 but a *very* small amount (e.g., 
+  for p = 2.00000001), for improved rel. accuracy there.
+* tweedie_profile() has a new argument `glm.method`, to choose the function that
+  fits the GLM at each value of p: `"glm.fit"` (the default, as before),
+  `"glm.fit2"` (from the glm2 package, now in Suggests), or a user-supplied
+  function. For some Tweedie models the usual IRLS algorithm cycles between two
+  values without converging, giving a jagged profile likelihood; `glm.fit2`
+  halves the step whenever the deviance increases, and converges in such cases.
+* tweedie_profile() now gives a single warning listing the values of p where
+  the GLM fit did not converge (rather than one warning from glm.fit() for each).
+* ptweedie(), p just above 2: fixed silent errors. For p > 2 the saddlepoint
+  approximation was used whenever xi = mu^(2 - p)/{phi (p - 2)} > 1e7. But xi
+  is huge for p near 2 whatever the dispersion, so for p within about 1e-7 of 2
+  the saddlepoint was used even for large phi, where it is poor (e.g. errors of
+  5e-4 for phi = 0.5, and up to 40% for phi = 5). Now the saddlepoint is used
+  only when phi mu^(p - 2) <= 1e-5 as well; otherwise (p within 1e-2 of 2) the
+  density from dtweedie() is integrated (relative errors below about 1e-8). If
+  that fails (p within about 1e-8 of 2 and phi of 1 or more), the saddlepoint is
+  still used, but with a warning. ptweedie_tail_integrate() has a new argument
+  `use_dtweedie` for this.
+
+
 tweedie 3.2.2 (Release date: 2026-11-15)
 ==============
 
 ## Summary
 Numerous changes, mostly internally. These changes substantially increase the
 relative accuracy of the algorithms for dtweedie() and especially for ptweedie().
-tweedie_profile() i smuch faster.
+tweedie_profile() is much faster.
 
 **Crucially, the interpolation is no longer used for dtweedie()** but will be
 reinstated in a future update in a separate function; the purpose of this update 
@@ -14,6 +50,7 @@ that the faster interpolation method will produce more accurate results when it
 is reinstated.
 
 Some of the important changes for improving accuracy include: 
+
 * new methods are introduced for computation (e.g., direct integration for the CDF); 
 * improved (corrected) saddlepoint approximations;  
 * more computations performed on the log-scale to prevent under- and over-flow; 
