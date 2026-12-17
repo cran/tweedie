@@ -289,7 +289,54 @@ special_cases <- function(y, mu, phi, power, type = "PDF", verbose = FALSE, IGex
 ################################################################################
 
 #' @noRd
-write_f90_gauss_table <- function(n, 
+infinite_phi_cases <- function(y, power, type = "CDF", lower.tail = TRUE, log.p = FALSE){
+  # The limiting values as phi -> Inf. This arises with a prior weight of
+  # zero, since the dispersion is then phi / 0 = Inf.
+  #
+  # For every power >= 1, Y tends to zero (in distribution) as phi -> Inf:
+  #   - 1 <= p < 2: Pr(Y = 0) = exp(-lambda) -> 1, since lambda -> 0
+  #   - p >= 2:     no point mass at zero, but Pr(Y <= y) -> 1 for every y > 0
+  #
+  # So the limits are:
+  #   - CDF:      Pr(Y <= y) = 0 for y < 0; 1 for y > 0; and at y = 0,
+  #               1 when p < 2 (the point mass) and 0 when p >= 2
+  #   - PDF:      1 at y = 0 when p < 2 (the point mass, as dtweedie()
+  #               returns), and 0 otherwise
+  #   - quantile: 0 for every probability
+  # (These agree with base R's own limits, e.g., pgamma(1, shape = 0) = 1.)
+  # NA in, NA out.
+
+  f <- rep(NA_real_, length(y))
+  ok <- !is.na(y)
+
+  if (type == "CDF") {
+    # The lower-tail probability first
+    F_low <- as.numeric( y[ok] > 0 )
+    if (power < 2) F_low[ y[ok] == 0 ] <- 1         # the point mass at zero
+
+    # Then the tail and the scale asked for
+    f[ok] <- if (lower.tail) F_low else 1 - F_low
+    if (log.p) f[ok] <- log( f[ok] )
+  }
+
+  if (type == "PDF") {
+    f[ok] <- 0
+    if (power < 2) f[ok][ y[ok] == 0 ] <- 1         # the point mass at zero
+    if (log.p) f[ok] <- log( f[ok] )
+  }
+
+  if (type == "quantile") {
+    f[ok] <- 0                                       # all mass at zero
+  }
+
+  return(f)
+}
+
+
+################################################################################
+
+#' @noRd
+write_f90_gauss_table <- function(n,
                                   digits           = 17,
                                   array_name_nodes = "absc",
                                   array_name_wts   = "wts",

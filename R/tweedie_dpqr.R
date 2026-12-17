@@ -43,6 +43,13 @@
 #' When \eqn{1<p<2}{1 < power < 2}, the density function include a positive 
 #' probability for \eqn{Y = 0}.
 #'
+#' An infinite \code{phi} (which arises from a prior weight of zero, since the
+#' dispersion is then \eqn{\phi/0}{phi/0}) gives the limiting values as
+#' \eqn{\phi\to\infty}{phi -> Inf}, where \eqn{Y}{Y} tends to zero. Then
+#' \eqn{\Pr(Y \le y) = 1}{Pr(Y <= y) = 1} for \eqn{y > 0}; at \eqn{y = 0} it is 1 when
+#' \eqn{p < 2}{p < 2} (the point mass) and 0 when \eqn{p \ge 2}{p >= 2}. The density
+#' is 1 at \eqn{y = 0} when \eqn{p < 2}{p < 2}, and 0 otherwise; every quantile is 0.
+#'
 #' @section Note:
 #' \code{dtweedie()} and \code{ptweedie()} are the only functions generally to be called by users. 
 #' Consequently, all checks on the function inputs are only performed in these functions.
@@ -55,7 +62,10 @@
 #' @param xi scalar; the value of \eqn{\xi}{xi} such that the variance is 
 #'    \eqn{\mbox{var}[Y]=\phi\mu^{\xi}}{var[Y] = phi * mu^xi}. A synonym for \code{power}.
 #' @param mu vector of mean \eqn{\mu}{mu}.
-#' @param phi vector of dispersion parameters \eqn{\phi}{phi}.
+#' @param phi vector of dispersion parameters \eqn{\phi}{phi}. An infinite
+#'    \code{phi} (as from a prior weight of zero, \code{phi/0}) gives the limiting
+#'    values as \eqn{\phi\to\infty}{phi -> Inf}, where all the probability is at
+#'    zero; see Details.
 #' @param power scalar; a synonym for \eqn{\xi}{xi}, the Tweedie index parameter.
 #' @param lower.tail logical; if \code{TRUE} (the default), computes the lower 
 #'    tail \eqn{F(y)}; otherwise computes \eqn{S(y) = 1 - F(y)}.
@@ -188,7 +198,27 @@ dtweedie <- function(y, xi = NULL, mu, phi, power = NULL, verbose = FALSE, log =
   out <- check_inputs(y, mu, phi, power)
   mu  <- out$mu
   phi <- out$phi
-  
+
+  # INFINITE phi: the limiting values (e.g., from a prior weight of zero,
+  # as phi / 0 = Inf); the other values are computed as usual
+  if ( any(is.infinite(phi)) ) {
+    inf_phi <- is.infinite(phi)
+    ans     <- rep(NA_real_, length(y))
+    ans[inf_phi] <- infinite_phi_cases(y[inf_phi],
+                                       power = power,
+                                       type  = "PDF",
+                                       log.p = log)
+    if ( any(!inf_phi) ) {
+      ans[!inf_phi] <- dtweedie(y       = y[!inf_phi],
+                                mu      = mu[!inf_phi],
+                                phi     = phi[!inf_phi],
+                                power   = power,
+                                verbose = verbose,
+                                log     = log)
+    }
+    return( match_shape(ans, y) )
+  }
+
   # IDENTIFY SPECIAL CASES
   if (verbose) cat("- Checking for special cases\n")
   # (The log of the density is kept alongside the density throughout, from
@@ -379,7 +409,30 @@ ptweedie <- function(q, xi = NULL, mu, phi, power = NULL, lower.tail = TRUE, log
     }
     return( match_shape(ans, q) )
   }
-  
+
+  # INFINITE phi: the limiting values (e.g., from a prior weight of zero,
+  # as phi / 0 = Inf); the other values are computed as usual
+  # (before, phi = Inf gave an error)
+  if ( any(is.infinite(phi)) ) {
+    inf_phi <- is.infinite(phi)
+    ans     <- rep(NA_real_, length(q))
+    ans[inf_phi] <- infinite_phi_cases(q[inf_phi],
+                                       power      = power,
+                                       type       = "CDF",
+                                       lower.tail = lower.tail,
+                                       log.p      = log.p)
+    if ( any(!inf_phi) ) {
+      ans[!inf_phi] <- ptweedie(q          = q[!inf_phi],
+                                mu         = mu[!inf_phi],
+                                phi        = phi[!inf_phi],
+                                power      = power,
+                                lower.tail = lower.tail,
+                                log.p      = log.p,
+                                verbose    = verbose)
+    }
+    return( match_shape(ans, q) )
+  }
+
   f <- array(0,
              dim = length(q) )
   
@@ -859,6 +912,23 @@ qtweedie <- function(p, xi = NULL, mu, phi, power = NULL){
 
   # NO VALUES: a zero-length result (as for qnorm(numeric(0)))
   if ( length(p) == 0 ) return( match_shape(numeric(0), p) )
+
+  # INFINITE phi: the limiting values (e.g., from a prior weight of zero,
+  # as phi / 0 = Inf): all the mass is at zero, so every quantile is zero
+  if ( any(is.infinite(phi)) ) {
+    inf_phi <- is.infinite(phi)
+    ans     <- rep(NA_real_, length(p))
+    ans[inf_phi] <- infinite_phi_cases(p[inf_phi],
+                                       power = power,
+                                       type  = "quantile")
+    if ( any(!inf_phi) ) {
+      ans[!inf_phi] <- qtweedie(p     = p[!inf_phi],
+                                mu    = mu[!inf_phi],
+                                phi   = phi[!inf_phi],
+                                power = power)
+    }
+    return( match_shape(ans, p) )
+  }
 
   f   <- array(0,
                dim = length(p) )

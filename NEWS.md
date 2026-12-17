@@ -1,3 +1,16 @@
+tweedie 3.3.2 (Release date: 2026-12-17)
+==============
+
+## Summary
+* dtweedie(), ptweedie() and qtweedie() now accept an infinite `phi` (as from a
+  prior weight of zero, phi/0 = Inf), and return the limiting values as
+  phi -> Inf, where Y tends to zero: Pr(Y <= y) = 1 for y > 0; at y = 0, 1 when
+  p < 2 (the point mass) and 0 when p >= 2; the density is 1 at y = 0 when
+  p < 2 and 0 otherwise; every quantile is 0. Before, phi = Inf gave an error
+  from ptweedie() and qtweedie() for most p, and inconsistent values for
+  p = 2 and p = 3. Finite and infinite phi can be mixed.
+
+
 tweedie 3.3.1 (Release date: 2026-12-07)
 ==============
 

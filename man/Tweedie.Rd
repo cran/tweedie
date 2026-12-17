@@ -22,7 +22,10 @@ rtweedie(n, xi = NULL, mu, phi, power = NULL)
 
 \item{mu}{vector of mean \eqn{\mu}{mu}.}
 
-\item{phi}{vector of dispersion parameters \eqn{\phi}{phi}.}
+\item{phi}{vector of dispersion parameters \eqn{\phi}{phi}. An infinite
+\code{phi} (as from a prior weight of zero, \code{phi/0}) gives the limiting
+values as \eqn{\phi\to\infty}{phi -> Inf}, where all the probability is at
+zero; see Details.}
 
 \item{power}{scalar; a synonym for \eqn{\xi}{xi}, the Tweedie index parameter.}
 
@@ -92,6 +95,13 @@ of the Fourier inversion, which was less accurate.)
 
 When \eqn{1<p<2}{1 < power < 2}, the density function include a positive 
 probability for \eqn{Y = 0}.
+
+An infinite \code{phi} (which arises from a prior weight of zero, since the
+dispersion is then \eqn{\phi/0}{phi/0}) gives the limiting values as
+\eqn{\phi\to\infty}{phi -> Inf}, where \eqn{Y}{Y} tends to zero. Then
+\eqn{\Pr(Y \le y) = 1}{Pr(Y <= y) = 1} for \eqn{y > 0}; at \eqn{y = 0} it is 1 when
+\eqn{p < 2}{p < 2} (the point mass) and 0 when \eqn{p \ge 2}{p >= 2}. The density
+is 1 at \eqn{y = 0} when \eqn{p < 2}{p < 2}, and 0 otherwise; every quantile is 0.
 }
 \section{Note}{
 

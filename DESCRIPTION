@@ -1,6 +1,6 @@
 Package: tweedie
-Version: 3.3.1
-Date: 2026-12-07
+Version: 3.3.2
+Date: 2026-12-17
 Title: Evaluation of Tweedie Exponential Family Models
 Authors@R: person("Peter K.", "Dunn", email = "pdunn2@usc.edu.au", role = c("cre", "aut") )
 Depends: R (>= 2.8.0)
@@ -13,9 +13,9 @@ License: GPL (>= 2)
 NeedsCompilation: yes
 Config/testthat/edition: 3
 VignetteBuilder: knitr
-Config/roxygen2/version: 8.1.1
-Packaged: 2026-12-07 00:36:50 UTC; peterd
+Config/roxygen2/version: 8.1.2
+Packaged: 2026-12-17 07:05:29 UTC; pdunn2
 Author: Peter K. Dunn [cre, aut]
 Maintainer: Peter K. Dunn <pdunn2@usc.edu.au>
 Repository: CRAN
-Date/Publication: 2026-12-07 09:10:02 UTC
+Date/Publication: 2026-12-17 08:10:30 UTC
